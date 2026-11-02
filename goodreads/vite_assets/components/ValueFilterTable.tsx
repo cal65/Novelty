@@ -32,6 +32,7 @@ export type Props<TData> = {
   rowSelection: RowSelectionState;
   setRowSelection: (updater: SetStateAction<RowSelectionState>) => void;
   collapsed?: boolean;
+  sortBy?: "value" | "count";
 };
 
 export default function ValueFilterTable<TData, TValue>({
@@ -40,6 +41,7 @@ export default function ValueFilterTable<TData, TValue>({
   rowSelection,
   setRowSelection,
   collapsed = false,
+  sortBy = "count",
 }: Props<TData>) {
   const filterData = useMemo(() => {
     const counts = new Map<TValue, number>();
@@ -108,7 +110,7 @@ export default function ValueFilterTable<TData, TValue>({
     initialState: {
       sorting: [
         {
-          id: "count",
+          id: sortBy,
           desc: true,
         },
       ],
