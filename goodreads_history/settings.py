@@ -208,6 +208,14 @@ STATICFILES_DIRS = [
 STATIC_URL = "/static/"
 STATIC_ROOT = os.path.join(BASE_DIR, "static")
 
+# django-plotly-dash redirects component JS (e.g. plotly.min.js) to static/dash/component/,
+# so collectstatic needs its finder to copy those files there
+STATICFILES_FINDERS = [
+    "django.contrib.staticfiles.finders.FileSystemFinder",
+    "django.contrib.staticfiles.finders.AppDirectoriesFinder",
+    "django_plotly_dash.finders.DashComponentFinder",
+]
+
 # MEDIA_URL = '/media/'
 MEDIA_URL = "/media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
