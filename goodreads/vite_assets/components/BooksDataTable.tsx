@@ -255,6 +255,7 @@ export default function BooksDataTable({ url }: Props) {
           table={table}
           columnId="original_publication_year"
           collapsed={filtersCollapsed}
+          sortBy="value"
           rowSelection={rowSelectionState.year}
           setRowSelection={(selectedRows) =>
             dispatchRowSelection({ type: "year", selection: selectedRows })

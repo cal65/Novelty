@@ -61,14 +61,34 @@ headers = {
 # response = requests.get('https://www.goodreads.com/book/stats/50175419', cookies=cookies, headers=headers)
 
 
-def get_soup(url):
-    try:
-        page = requests.get(url, cookies=cookies, headers=headers, timeout=5)
-    except Exception as e:
-        logger.info(f"Error {e} in page requests")
-        return None
-    soup = BeautifulSoup(page.content, "html.parser")
-    return soup
+# Reuse one connection across requests instead of reconnecting for every page
+session = requests.Session()
+session.cookies.update(cookies)
+session.headers.update(headers)
+
+
+def get_soup(url, retries=3, backoff=30):
+    """
+    Fetch a page and parse it. Returns None for non-200 responses.
+    Rate limits (429/503) are retried, waiting backoff, 2*backoff, 4*backoff... seconds
+    """
+    for attempt in range(retries + 1):
+        try:
+            page = session.get(url, timeout=5)
+        except requests.RequestException as e:
+            logger.info(f"Error {e} in page requests")
+            page = None
+        if page is not None:
+            if page.status_code == 200:
+                return BeautifulSoup(page.content, "html.parser")
+            if page.status_code not in (429, 503):
+                logger.info(f"Status {page.status_code} for {url}")
+                return None
+        if attempt < retries:
+            delay = backoff * 2**attempt
+            logger.info(f"Request failed for {url}, retrying in {delay}s")
+            time.sleep(delay)
+    return None
 
 def get_scripts(soup):
     scripts = soup.find_all("script", string=re.compile("secondaryContributorEdges"))
@@ -123,7 +143,8 @@ def get_stats(url, wait=0):
     logger.info(f"Initiating scrape for url {url}")
     soup = get_soup(url)
     if soup is None:
-        logger.info("Connection refused - too many requests")
+        logger.info(f"Could not fetch {url}")
+        time.sleep(wait)
         return null_return
 
     details = soup.find("div", {"class": "FeaturedDetails"})
@@ -218,7 +239,7 @@ def get_read_stats(url):
     }
     soup = get_soup(url)
     if soup is None:
-        logger.info("Connection refused for stats page - too many requests")
+        logger.info(f"Could not fetch stats page {url}")
         return null_return
 
     stats_raw = soup.findAll("div", {"class": "infoBoxRowItem"})
@@ -278,6 +299,30 @@ def generate_random_urls(max, n, seed):
     urls = ["https://www.goodreads.com/book/show/" + str(r) for r in random_samples]
 
     return urls
+
+
+def update_author_genders(gender_dict):
+    """
+    Update Authors.gender from a dict of {author_name: gender_chosen}.
+    Must be run inside Django (e.g. manage.py shell). Returns the names not found.
+    """
+    from django.db import transaction
+    from django.utils import timezone
+    from goodreads.models import Authors
+
+    missing = []
+    with transaction.atomic():
+        for author_name, gender_chosen in gender_dict.items():
+            updated = Authors.objects.filter(author_name=author_name).update(
+                gender=gender_chosen, ts_updated=timezone.now()
+            )
+            if updated:
+                logger.info(f"Set gender for {author_name} to {gender_chosen}")
+            else:
+                missing.append(author_name)
+    if missing:
+        logger.warning(f"Authors not found: {missing}")
+    return missing
 
 
 if __name__ == "__main__":
